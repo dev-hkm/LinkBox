@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "appVersion": "1.0.0",
+  "exportedAt": "2026-07-29T02:05:00Z",
+  "categories": ["Work", "AI Tools", "Docs", "Learning"],
+  "links": [
+    {"id": 1, "title": "dev-hkm - GitHub", "url": "https://github.com/dev-hkm", "description": "GitHub profile with Android projects and open source contributions.", "category": "Work", "isFavorite": true, "clickCount": 15, "createdAt": 1722200000000, "lastOpenedAt": 1722300000000},
+    {"id": 2, "title": "Claude AI", "url": "https://claude.ai", "description": "AI assistant by Anthropic for coding and research.", "category": "AI Tools", "isFavorite": true, "clickCount": 42, "createdAt": 1722100000000, "lastOpenedAt": 1722400000000},
+    {"id": 3, "title": "Cloudflare Developers", "url": "https://developers.cloudflare.com/", "description": "Documentation for Cloudflare Workers, Pages, and edge computing.", "category": "Docs", "isFavorite": false, "clickCount": 8, "createdAt": 1722000000000, "lastOpenedAt": 1722250000000},
+    {"id": 4, "title": "Android Tutorial Playlist", "url": "https://www.youtube.com/playlist?list=PLQkSpYM0", "description": "Jetpack Compose tutorial series.", "category": "Learning", "isFavorite": true, "clickCount": 25, "createdAt": 1721800000000, "lastOpenedAt": 1722350000000},
+    {"id": 5, "title": "ChatGPT", "url": "https://chatgpt.com", "description": "OpenAI conversational AI.", "category": "AI Tools", "isFavorite": false, "clickCount": 50, "createdAt": 1721500000000, "lastOpenedAt": 1722450000000}
+  ]
+}

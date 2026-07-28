@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_link"
+        android:label="Add Link"
+        android:icon="@drawable/ic_shortcut_add">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.hkm.linkbox"
+            android:targetClass="com.hkm.linkbox.MainActivity">
+            <extra android:name="shortcut_action" android:value="add_link" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:label="Search"
+        android:icon="@drawable/ic_shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.hkm.linkbox"
+            android:targetClass="com.hkm.linkbox.MainActivity">
+            <extra android:name="shortcut_action" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="favorites"
+        android:label="Favorites"
+        android:icon="@drawable/ic_shortcut_favorite">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.hkm.linkbox"
+            android:targetClass="com.hkm.linkbox.MainActivity">
+            <extra android:name="shortcut_action" android:value="favorites" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="recent"
+        android:label="Recent"
+        android:icon="@drawable/ic_shortcut_recent">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.hkm.linkbox"
+            android:targetClass="com.hkm.linkbox.MainActivity">
+            <extra android:name="shortcut_action" android:value="recent" />
+        </intent>
+    </shortcut>
+</shortcuts>
