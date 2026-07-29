@@ -2,11 +2,17 @@ package com.hkm.linkbox.data.backup
 
 import com.hkm.linkbox.data.model.BackupData
 import com.hkm.linkbox.data.model.BackupLink
+import com.hkm.linkbox.data.model.ColorLabel
+import com.hkm.linkbox.data.metadata.NetworkAddressPolicy
 import com.hkm.linkbox.domain.url.UrlNormalizer
 import com.hkm.linkbox.domain.url.UrlValidation
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.URI
 
 sealed interface BackupDecodeResult {
     data class Success(val data: BackupData) : BackupDecodeResult
@@ -62,6 +68,28 @@ object BackupCodec {
         return BackupDecodeResult.Success(data)
     }
 
+    fun decode(input: InputStream): BackupDecodeResult = try {
+        val output = ByteArrayOutputStream(DEFAULT_BUFFER_SIZE)
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var remaining = MAX_BACKUP_CHARS + 1
+
+        while (remaining > 0) {
+            val bytesRead = input.read(buffer, 0, minOf(buffer.size, remaining))
+            if (bytesRead == -1) break
+            if (bytesRead == 0) continue
+            output.write(buffer, 0, bytesRead)
+            remaining -= bytesRead
+        }
+
+        if (output.size() > MAX_BACKUP_CHARS) {
+            BackupDecodeResult.Failure(BackupError.TooLarge)
+        } else {
+            decode(output.toByteArray().toString(Charsets.UTF_8))
+        }
+    } catch (_: IOException) {
+        BackupDecodeResult.Failure(BackupError.Malformed)
+    }
+
     fun preview(
         data: BackupData,
         existingCanonicalUrls: Set<String>,
@@ -78,6 +106,8 @@ object BackupCodec {
                 link.title.length > UrlNormalizer.MAX_TITLE_LENGTH ||
                 link.description.length > UrlNormalizer.MAX_DESCRIPTION_LENGTH ||
                 link.notes.length > UrlNormalizer.MAX_NOTES_LENGTH ||
+                link.category.trim().length > UrlNormalizer.MAX_CATEGORY_LENGTH ||
+                link.tags.size > UrlNormalizer.MAX_TAGS_PER_LINK ||
                 link.tags.any { it.isBlank() || it.length > UrlNormalizer.MAX_TAG_LENGTH }
 
             if (validation !is UrlValidation.Valid || hasInvalidFields) {
@@ -91,6 +121,9 @@ object BackupCodec {
                 canonicalUrl = validation.canonicalUrl,
                 category = link.category.trim().ifBlank { "Other" },
                 tags = link.tags.map(String::trim).distinctBy { it.lowercase() },
+                colorLabel = ColorLabel.fromStored(link.colorLabel).name,
+                faviconUrl = safeArtworkUrl(link.faviconUrl),
+                thumbnailUrl = safeArtworkUrl(link.thumbnailUrl),
             )
             if (validation.canonicalUrl in existing ||
                 !seenInFile.add(validation.canonicalUrl)
@@ -102,5 +135,15 @@ object BackupCodec {
         }
 
         return ImportPreview(valid = valid, duplicates = duplicates, rejected = rejected)
+    }
+
+    private fun safeArtworkUrl(url: String): String {
+        if (url.isBlank()) return ""
+        val validation = UrlNormalizer.normalize(url)
+        if (validation !is UrlValidation.Valid) return ""
+        val host = runCatching { URI(validation.displayUrl).host }.getOrNull() ?: return ""
+        return validation.displayUrl.takeIf {
+            NetworkAddressPolicy.isPotentiallyPublicHost(host)
+        }.orEmpty()
     }
 }

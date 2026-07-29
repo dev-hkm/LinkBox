@@ -27,7 +27,7 @@ data class BackupLink(
     val updatedAt: Long,
     val openCount: Int = 0,
     val lastOpenedAt: Long? = null,
-    val colorLabel: String = "Default",
+    val colorLabel: String = ColorLabel.DEFAULT.name,
     val faviconUrl: String = "",
     val thumbnailUrl: String = "",
     val notes: String = ""

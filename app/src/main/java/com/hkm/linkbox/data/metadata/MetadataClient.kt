@@ -16,12 +16,19 @@ class MetadataClient {
         if (validation !is UrlValidation.Valid) return@withContext UrlMetadata()
 
         runCatching { fetchFollowingRedirects(validation.displayUrl) }
-            .getOrElse { fallback(validation.displayUrl) }
+            .getOrElse { UrlMetadata() }
     }
 
     private fun fetchFollowingRedirects(initialUrl: String): UrlMetadata {
         var currentUrl = initialUrl
         repeat(MAX_REDIRECTS + 1) { redirectCount ->
+            val destination = UrlNormalizer.normalize(currentUrl)
+            if (destination !is UrlValidation.Valid) return UrlMetadata()
+            val destinationHost = URI(destination.displayUrl).host ?: return UrlMetadata()
+            if (!NetworkAddressPolicy.resolvesToPublicInternet(destinationHost)) {
+                return UrlMetadata()
+            }
+            currentUrl = destination.displayUrl
             val connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
@@ -41,7 +48,7 @@ class MetadataClient {
                             return fallback(currentUrl)
                         }
                         val html = connection.inputStream.use(::readBoundedUtf8)
-                        return HtmlMetadataParser.parse(currentUrl, html)
+                        return sanitizeAssets(HtmlMetadataParser.parse(currentUrl, html))
                     }
                     in 300..399 -> {
                         if (redirectCount >= MAX_REDIRECTS) return fallback(currentUrl)
@@ -81,7 +88,22 @@ class MetadataClient {
             val uri = URI(url)
             URI(uri.scheme, null, uri.host, uri.port, "/favicon.ico", null, null).toASCIIString()
         }.getOrDefault("")
-        return UrlMetadata(faviconUrl = favicon)
+        return UrlMetadata(faviconUrl = publicAssetUrlOrEmpty(favicon))
+    }
+
+    private fun sanitizeAssets(metadata: UrlMetadata): UrlMetadata = metadata.copy(
+        faviconUrl = publicAssetUrlOrEmpty(metadata.faviconUrl),
+        thumbnailUrl = publicAssetUrlOrEmpty(metadata.thumbnailUrl),
+    )
+
+    private fun publicAssetUrlOrEmpty(url: String): String {
+        if (url.isBlank()) return ""
+        val validation = UrlNormalizer.normalize(url)
+        if (validation !is UrlValidation.Valid) return ""
+        val host = runCatching { URI(validation.displayUrl).host }.getOrNull() ?: return ""
+        return validation.displayUrl.takeIf {
+            NetworkAddressPolicy.resolvesToPublicInternet(host)
+        }.orEmpty()
     }
 
     private companion object {

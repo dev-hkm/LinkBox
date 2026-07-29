@@ -7,11 +7,13 @@ import com.hkm.linkbox.data.entity.LinkTagCrossRef
 import com.hkm.linkbox.data.entity.LinkWithTags
 import com.hkm.linkbox.data.entity.TagEntity
 import com.hkm.linkbox.data.model.Link
+import com.hkm.linkbox.data.model.ColorLabel
 import com.hkm.linkbox.domain.url.UrlError
 import com.hkm.linkbox.domain.url.UrlNormalizer
 import com.hkm.linkbox.domain.url.UrlValidation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CancellationException
 
 sealed interface SaveLinkResult {
     data class Created(val id: Long) : SaveLinkResult
@@ -31,6 +33,8 @@ class LinkRepository(private val database: LinkBoxDatabase) {
     private val tagDao = database.tagDao()
 
     fun getAllLinks(): Flow<List<Link>> = linkDao.getAllLinks().map(::toModels)
+
+    fun getEveryLink(): Flow<List<Link>> = linkDao.getEveryLink().map(::toModels)
 
     fun getArchivedLinks(): Flow<List<Link>> = linkDao.getArchivedLinks().map(::toModels)
 
@@ -84,7 +88,7 @@ class LinkRepository(private val database: LinkBoxDatabase) {
         val validation = UrlNormalizer.normalize(link.url)
         if (validation is UrlValidation.Invalid) return SaveLinkResult.Invalid(validation.error)
         validation as UrlValidation.Valid
-        if (link.title.isBlank() || link.title.length > UrlNormalizer.MAX_TITLE_LENGTH) {
+        if (!hasValidFields(link)) {
             return SaveLinkResult.Invalid(UrlError.Malformed)
         }
 
@@ -96,12 +100,13 @@ class LinkRepository(private val database: LinkBoxDatabase) {
             .sortedBy(String::lowercase)
         val normalizedLink = link.copy(
             title = link.title.trim(),
-            description = link.description.trim().take(UrlNormalizer.MAX_DESCRIPTION_LENGTH),
-            notes = link.notes.trim().take(UrlNormalizer.MAX_NOTES_LENGTH),
+            description = link.description.trim(),
+            notes = link.notes.trim(),
             url = validation.displayUrl,
             canonicalUrl = validation.canonicalUrl,
             category = link.category.trim().ifBlank { "Other" },
             tags = normalizedTags,
+            colorLabel = ColorLabel.fromStored(link.colorLabel).name,
         )
 
         return database.withTransaction {
@@ -185,10 +190,17 @@ class LinkRepository(private val database: LinkBoxDatabase) {
 
     suspend fun replaceAllLinks(links: List<Link>): ImportCommitResult {
         val prepared = prepareImport(links) ?: return ImportCommitResult.Rejected
-        return database.withTransaction {
-            linkDao.deleteAllLinks()
-            prepared.forEach { saveLink(it.copy(id = 0)) }
-            ImportCommitResult.Applied(prepared.size)
+        return try {
+            database.withTransaction {
+                linkDao.deleteAllLinks()
+                prepared.forEach { link ->
+                    check(saveLink(link.copy(id = 0)) is SaveLinkResult.Created)
+                }
+                ImportCommitResult.Applied(prepared.size)
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            ImportCommitResult.Rejected
         }
     }
 
@@ -196,16 +208,21 @@ class LinkRepository(private val database: LinkBoxDatabase) {
         val prepared = prepareImport(links) ?: return ImportCommitResult.Rejected
         var added = 0
         var duplicates = 0
-        database.withTransaction {
-            prepared.forEach { link ->
-                when (saveLink(link.copy(id = 0))) {
-                    is SaveLinkResult.Created -> added++
-                    is SaveLinkResult.Duplicate -> duplicates++
-                    else -> Unit
+        return try {
+            database.withTransaction {
+                prepared.forEach { link ->
+                    when (saveLink(link.copy(id = 0))) {
+                        is SaveLinkResult.Created -> added++
+                        is SaveLinkResult.Duplicate -> duplicates++
+                        else -> error("Prepared import record was rejected")
+                    }
                 }
             }
+            ImportCommitResult.Applied(count = added, duplicates = duplicates)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            ImportCommitResult.Rejected
         }
-        return ImportCommitResult.Applied(count = added, duplicates = duplicates)
     }
 
     private fun prepareImport(links: List<Link>): List<Link>? {
@@ -213,7 +230,7 @@ class LinkRepository(private val database: LinkBoxDatabase) {
         return links.map { link ->
             val normalized = UrlNormalizer.normalize(link.url)
             if (normalized !is UrlValidation.Valid ||
-                link.title.isBlank() ||
+                !hasValidFields(link) ||
                 !canonicalUrls.add(normalized.canonicalUrl)
             ) {
                 return null
@@ -221,6 +238,14 @@ class LinkRepository(private val database: LinkBoxDatabase) {
             link.copy(url = normalized.displayUrl, canonicalUrl = normalized.canonicalUrl)
         }
     }
+
+    private fun hasValidFields(link: Link): Boolean = link.title.isNotBlank() &&
+        link.title.length <= UrlNormalizer.MAX_TITLE_LENGTH &&
+        link.description.length <= UrlNormalizer.MAX_DESCRIPTION_LENGTH &&
+        link.notes.length <= UrlNormalizer.MAX_NOTES_LENGTH &&
+        link.category.trim().length <= UrlNormalizer.MAX_CATEGORY_LENGTH &&
+        link.tags.size <= UrlNormalizer.MAX_TAGS_PER_LINK &&
+        link.tags.all { it.isNotBlank() && it.length <= UrlNormalizer.MAX_TAG_LENGTH }
 
     private suspend fun ensureCategory(name: String) {
         val normalized = name.trim().lowercase()

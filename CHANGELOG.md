@@ -1,76 +1,44 @@
-# LinkBox v1.0.0 — Changelog
+# Changelog
 
-**Tagline:** Save once. Open instantly.
-**Package:** com.hkm.linkbox
-**Min SDK:** 26 (Android 8.0) | **Target SDK:** 34 (Android 14)
+## 2.0.0 — 2026-07-29
 
----
+LinkBox 2.0 is a production rebuild of the original prototype.
 
-## ✨ Features
+### Added
 
-### Core
-- **Link management**: Add, edit, delete, duplicate links with full metadata
-- **Smart URL**: Auto-fetch favicon + page title when entering URL
-- **Search**: Realtime search across title, description, URL, tags, notes
-- **Categories**: 9 defaults (Work, Study, AI, Development, Social, Entertainment, Finance, Shopping, Other) + custom
-- **Tags**: Multi-tag support with chip UI
-- **Favorites & Pinned**: Quick filter + always-pinned-first sorting
-- **Color Labels**: 8 colors (Red, Blue, Green, Purple, Orange, Teal, Pink, Material You)
-- **Notes**: Per-link notes field
-- **Open tracking**: Open count + last opened timestamp
+- Offline-first Room V2 data model with normalized tags/categories and FTS search.
+- Adaptive phone, tablet, and foldable navigation and content layouts.
+- Dedicated favorites view and category/tag filtering from the library and stats.
+- Archive, undo, restore, and confirmed permanent deletion.
+- Versioned JSON backup with validation, preview, duplicate handling, transactional
+  merge/replace, input limits, and rollback on failure.
+- Optional metadata previews with bounded downloads, redirect validation, and
+  private/reserved-network blocking.
+- Theme, dynamic color, layout, sort, metadata, haptic, and reduced-motion settings.
+- Original adaptive launcher artwork with Android themed-icon monochrome layer.
+- Static launcher shortcuts and consume-once handling for share/deep-link intents.
+- Automated coverage for persistence, migration, URL handling, backup security,
+  navigation intents, query behavior, and compact/large-font Compose layouts.
 
-### Home Screen
-- Card view with favicon, title, description, domain, tags, pinned/favorite badges
-- Grid view (adaptive 170dp) and List view with toggle
-- Filter chips: All, Favorite, Pinned, Recently Added, Recently Opened
-- Filter menu for Category and Tag
-- Sort: Newest, Oldest, A-Z, Most Opened, Recently Opened, Favorite, Pinned
-- AnimatedContent transitions between empty and content states
+### Changed
 
-### Quick Actions
-- Add Link, Search, Random Link, Open Last Link — via bottom sheet
+- Replaced the in-memory prototype state with durable reactive flows.
+- Rebuilt add/edit screens around a single validated editor.
+- Reworked cards, filters, action sheets, settings, statistics, edge-to-edge insets,
+  animation timing, and semantic haptics.
+- Updated the toolchain to API 37, Java 17, Compose 2026.06.00, Room 2.8.4, and
+  Navigation 2.9.8.
+- Release builds now enable R8 optimization and resource shrinking.
 
-### Long Press Menu
-- Copy URL, Share, Edit, Duplicate, Pin/Unpin, Favorite/Unfavorite, Delete
+### Security and reliability
 
-### Statistics
-- Total links, favorites, pinned, categories count
-- Tag overview with flow layout
-- App info card
+- Rejected unsupported URL schemes and URLs containing embedded credentials.
+- Blocked local, private, reserved, multicast, and unsafe redirect destinations in
+  metadata fetching; disabled cleartext app network traffic.
+- Bounded metadata and backup reads to prevent untrusted-input memory exhaustion.
+- Disabled automatic OS backup/device transfer in favor of explicit user export.
+- Kept signing credentials and generated APKs outside version control.
 
-### Settings
-- **Dynamic Color** (Material You) toggle
-- **Dark Mode**: System / Light / Dark
-- **Default View**: Grid / List
-- **Default Sort**: All sort options
-- **Export Backup**: JSON with version, date, categories, tags, links
-- **Import Backup**: Merge or Overwrite mode
-- About section
+## 1.0.0
 
-### Share Target
-- App appears in Android Share Sheet
-- Auto-fills URL when sharing text from other apps
-
-### App Shortcuts
-- Add Link, Search, Favorites (launcher long-press)
-
-### UI/UX Polish
-- Dark-first Material 3 theme with premium color system
-- Refined typography (tight tracking, semibold hierarchy)
-- Custom shapes (rounded 20dp cards, 14dp inputs)
-- Haptic feedback on tap and long press
-- Animated empty state with floating icon
-- Border + surface container colors for depth
-- Accent color dots per color label
-- Edge-to-edge with transparent status/nav bars
-
-### Technical
-- 100% offline, no login, no analytics
-- Room database with FTS search
-- DataStore preferences
-- KSP annotation processing
-- R8 minify + resource shrink for release
-- APK Signature Scheme v2
-- Kotlin Serialization for JSON backup
-- Coil for async image loading
-- Flow + StateFlow reactive architecture
+- Initial LinkBox prototype.

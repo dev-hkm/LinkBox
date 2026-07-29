@@ -12,6 +12,10 @@ interface LinkDao {
     fun getAllLinks(): Flow<List<LinkWithTags>>
 
     @Transaction
+    @Query("SELECT * FROM links ORDER BY isArchived ASC, isPinned DESC, updatedAt DESC")
+    fun getEveryLink(): Flow<List<LinkWithTags>>
+
+    @Transaction
     @Query("SELECT * FROM links WHERE isArchived = 1 ORDER BY updatedAt DESC")
     fun getArchivedLinks(): Flow<List<LinkWithTags>>
 
@@ -59,25 +63,25 @@ interface LinkDao {
     """)
     fun searchLinks(query: String): Flow<List<LinkWithTags>>
 
-    @Query("SELECT * FROM links ORDER BY createdAt DESC LIMIT 1")
+    @Query("SELECT * FROM links WHERE isArchived = 0 ORDER BY createdAt DESC LIMIT 1")
     suspend fun getLastCreatedLink(): LinkEntity?
 
-    @Query("SELECT * FROM links ORDER BY lastOpenedAt DESC LIMIT 1")
+    @Query("SELECT * FROM links WHERE isArchived = 0 AND lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC LIMIT 1")
     suspend fun getLastOpenedLink(): LinkEntity?
 
-    @Query("SELECT COUNT(*) FROM links")
+    @Query("SELECT COUNT(*) FROM links WHERE isArchived = 0")
     fun getTotalLinkCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM links WHERE isFavorite = 1")
+    @Query("SELECT COUNT(*) FROM links WHERE isFavorite = 1 AND isArchived = 0")
     fun getFavoriteCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM links WHERE isPinned = 1")
+    @Query("SELECT COUNT(*) FROM links WHERE isPinned = 1 AND isArchived = 0")
     fun getPinnedCount(): Flow<Int>
 
-    @Query("SELECT COUNT(DISTINCT category) FROM links")
+    @Query("SELECT COUNT(DISTINCT category) FROM links WHERE isArchived = 0")
     fun getCategoryCount(): Flow<Int>
 
-    @Query("SELECT DISTINCT category FROM links")
+    @Query("SELECT DISTINCT category FROM links WHERE isArchived = 0")
     fun getAllCategories(): Flow<List<String>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -114,6 +118,6 @@ interface LinkDao {
     @Query("DELETE FROM links")
     suspend fun deleteAllLinks()
 
-    @Query("SELECT * FROM links ORDER BY RANDOM() LIMIT 1")
+    @Query("SELECT * FROM links WHERE isArchived = 0 ORDER BY RANDOM() LIMIT 1")
     suspend fun getRandomLink(): LinkEntity?
 }

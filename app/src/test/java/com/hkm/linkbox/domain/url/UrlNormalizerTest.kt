@@ -58,6 +58,12 @@ class UrlNormalizerTest {
     }
 
     @Test
+    fun embeddedCredentialsAreRejected() {
+        assertThat(UrlNormalizer.normalize("https://user:password@example.com/private"))
+            .isEqualTo(UrlValidation.Invalid(UrlError.Malformed))
+    }
+
+    @Test
     fun malformedHostIsRejected() {
         assertThat(UrlNormalizer.normalize("https://exa mple.com"))
             .isEqualTo(UrlValidation.Invalid(UrlError.Malformed))

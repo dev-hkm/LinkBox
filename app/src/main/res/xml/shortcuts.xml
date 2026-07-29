@@ -2,46 +2,50 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="add_link"
-        android:label="Add Link"
-        android:icon="@drawable/ic_shortcut_add">
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="linkbox://add"
             android:targetPackage="com.hkm.linkbox"
-            android:targetClass="com.hkm.linkbox.MainActivity">
-            <extra android:name="shortcut_action" android:value="add_link" />
-        </intent>
+            android:targetClass="com.hkm.linkbox.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="search"
-        android:label="Search"
-        android:icon="@drawable/ic_shortcut_search">
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="linkbox://search"
             android:targetPackage="com.hkm.linkbox"
-            android:targetClass="com.hkm.linkbox.MainActivity">
-            <extra android:name="shortcut_action" android:value="search" />
-        </intent>
+            android:targetClass="com.hkm.linkbox.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="favorites"
-        android:label="Favorites"
-        android:icon="@drawable/ic_shortcut_favorite">
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_favorite"
+        android:shortcutShortLabel="@string/shortcut_favorites_short"
+        android:shortcutLongLabel="@string/shortcut_favorites_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="linkbox://favorites"
             android:targetPackage="com.hkm.linkbox"
-            android:targetClass="com.hkm.linkbox.MainActivity">
-            <extra android:name="shortcut_action" android:value="favorites" />
-        </intent>
+            android:targetClass="com.hkm.linkbox.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="recent"
-        android:label="Recent"
-        android:icon="@drawable/ic_shortcut_recent">
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_recent"
+        android:shortcutShortLabel="@string/shortcut_recent_short"
+        android:shortcutLongLabel="@string/shortcut_recent_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="linkbox://recent"
             android:targetPackage="com.hkm.linkbox"
-            android:targetClass="com.hkm.linkbox.MainActivity">
-            <extra android:name="shortcut_action" android:value="recent" />
-        </intent>
+            android:targetClass="com.hkm.linkbox.MainActivity" />
     </shortcut>
 </shortcuts>

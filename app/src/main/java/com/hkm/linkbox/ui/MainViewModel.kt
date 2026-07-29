@@ -3,26 +3,57 @@ package com.hkm.linkbox.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.hkm.linkbox.BuildConfig
+import com.hkm.linkbox.data.backup.BackupCodec
+import com.hkm.linkbox.data.backup.BackupDecodeResult
+import com.hkm.linkbox.data.backup.ImportPreview
 import com.hkm.linkbox.data.entity.CategoryEntity
 import com.hkm.linkbox.data.entity.TagEntity
+import com.hkm.linkbox.data.model.BackupData
 import com.hkm.linkbox.data.model.FilterOption
 import com.hkm.linkbox.data.model.Link
 import com.hkm.linkbox.data.model.SortOption
 import com.hkm.linkbox.data.model.ViewMode
+import com.hkm.linkbox.data.model.toBackupLink
+import com.hkm.linkbox.data.repository.ImportCommitResult
 import com.hkm.linkbox.data.repository.LinkRepository
 import com.hkm.linkbox.data.repository.PreferencesRepository
+import com.hkm.linkbox.data.repository.SaveLinkResult
 import com.hkm.linkbox.di.ServiceLocator
-import kotlinx.coroutines.flow.*
+import com.hkm.linkbox.ui.state.LibraryQueryEngine
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+sealed interface UiEvent {
+    data class Message(val text: String) : UiEvent
+    data class LinkArchived(val link: Link) : UiEvent
+}
+
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-
     private val linkRepository: LinkRepository = ServiceLocator.provideLinkRepository(application)
-    private val preferencesRepository: PreferencesRepository = ServiceLocator.providePreferencesRepository(application)
+    private val preferencesRepository: PreferencesRepository =
+        ServiceLocator.providePreferencesRepository(application)
 
-    // UI State
-    private val _uiState = MutableStateFlow(LinkBoxUiState())
+    private val _uiState = MutableStateFlow(LinkBoxUiState(isLoading = true))
     val uiState: StateFlow<LinkBoxUiState> = _uiState.asStateFlow()
+
+    private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
+    val events = _events.asSharedFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -42,130 +73,91 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _viewMode = MutableStateFlow(ViewMode.GRID)
     val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
 
-    // Settings
-    val dynamicColor: StateFlow<Boolean> = preferencesRepository.dynamicColor
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-    val darkMode: StateFlow<String> = preferencesRepository.darkMode
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "system")
-    val defaultView: StateFlow<ViewMode> = preferencesRepository.defaultView
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ViewMode.GRID)
-    val defaultSort: StateFlow<SortOption> = preferencesRepository.defaultSort
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SortOption.NEWEST)
+    private val _searchFocusRequest = MutableStateFlow(0L)
+    val searchFocusRequest: StateFlow<Long> = _searchFocusRequest.asStateFlow()
 
-    // Stats
-    val totalLinks: StateFlow<Int> = linkRepository.getTotalLinkCount()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-    val favoriteCount: StateFlow<Int> = linkRepository.getFavoriteCount()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-    val pinnedCount: StateFlow<Int> = linkRepository.getPinnedCount()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-    val categoryCount: StateFlow<Int> = linkRepository.getCategoryCount()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val dynamicColor = preferencesRepository.dynamicColor
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val darkMode = preferencesRepository.darkMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
+    val defaultView = preferencesRepository.defaultView
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewMode.GRID)
+    val defaultSort = preferencesRepository.defaultSort
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SortOption.NEWEST)
+    val reducedMotion = preferencesRepository.reducedMotion
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val hapticsEnabled = preferencesRepository.hapticsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val fetchMetadata = preferencesRepository.fetchMetadata
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    val categories: StateFlow<List<String>> = linkRepository.getAllCategoriesFlow()
-        .map { list -> list.map { it.name } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val totalLinks = linkRepository.getTotalLinkCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val favoriteCount = linkRepository.getFavoriteCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val pinnedCount = linkRepository.getPinnedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val categoryCount = linkRepository.getCategoryCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val allTags: StateFlow<List<String>> = linkRepository.getAllTags()
-        .map { list -> list.map { it.name }.sorted() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val categories = linkRepository.getAllCategoriesFlow()
+        .map { entities -> entities.map(CategoryEntity::name) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // All links from database
-    private val allLinks: StateFlow<List<Link>> = linkRepository.getAllLinks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allTags = linkRepository.getAllTags()
+        .map { entities -> entities.map(TagEntity::name).sortedBy(String::lowercase) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // Combined state for filtering
+    private val everyLink = linkRepository.getEveryLink()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val searchResults: Flow<List<Link>> = _searchQuery
+        .debounce(250)
+        .distinctUntilChanged()
+        .flatMapLatest { query ->
+            if (query.isBlank()) linkRepository.getAllLinks() else linkRepository.searchLinks(query)
+        }
+
     private val filterState = combine(
-        _searchQuery,
         _currentFilter,
         _currentSort,
         _selectedCategory,
-        _selectedTag
-    ) { query, filter, sort, category, tag ->
-        FilterState(query, filter, sort, category, tag)
-    }
+        _selectedTag,
+    ) { filter, sort, category, tag -> FilterState(filter, sort, category, tag) }
 
-    // Filtered links
-    val filteredLinks: StateFlow<List<Link>> = combine(
-        allLinks,
-        filterState
-    ) { links, filter ->
-        var result = links
+    val filteredLinks = combine(searchResults, filterState) { links, state ->
+        _uiState.value = LinkBoxUiState(isLoading = false)
+        LibraryQueryEngine.apply(
+            links = links,
+            filter = state.filter,
+            sort = state.sort,
+            category = state.category,
+            tag = state.tag,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-        // Search
-        if (filter.query.isNotBlank()) {
-            result = result.filter { link ->
-                link.title.contains(filter.query, ignoreCase = true) ||
-                        link.description.contains(filter.query, ignoreCase = true) ||
-                        link.url.contains(filter.query, ignoreCase = true) ||
-                        link.category.contains(filter.query, ignoreCase = true) ||
-                        link.tags.any { it.contains(filter.query, ignoreCase = true) } ||
-                        link.notes.contains(filter.query, ignoreCase = true)
-            }
-        }
+    val archivedLinks = linkRepository.getArchivedLinks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-        // Filter
-        result = when (filter.filter) {
-            FilterOption.ALL -> result
-            FilterOption.FAVORITE -> result.filter { it.isFavorite }
-            FilterOption.PINNED -> result.filter { it.isPinned }
-            FilterOption.RECENTLY_ADDED -> result.sortedByDescending { it.createdAt }.take(20)
-            FilterOption.RECENTLY_OPENED -> result.filter { it.lastOpenedAt != null }.sortedByDescending { it.lastOpenedAt }.take(20)
-        }
-
-        // Category filter
-        if (filter.category != null) {
-            result = result.filter { it.category == filter.category }
-        }
-
-        // Tag filter
-        if (filter.tag != null) {
-            result = result.filter { it.tags.contains(filter.tag) }
-        }
-
-        // Sort
-        result = when (filter.sort) {
-            SortOption.NEWEST -> result.sortedByDescending { it.createdAt }
-            SortOption.OLDEST -> result.sortedBy { it.createdAt }
-            SortOption.A_Z -> result.sortedBy { it.title.lowercase() }
-            SortOption.MOST_OPENED -> result.sortedByDescending { it.openCount }
-            SortOption.RECENTLY_OPENED -> result.sortedByDescending { it.lastOpenedAt ?: 0 }
-            SortOption.FAVORITE -> result.sortedByDescending { it.isFavorite }
-            SortOption.PINNED -> result.sortedByDescending { it.isPinned }
-        }
-
-        // Always pinned first
-        val pinned = result.filter { it.isPinned }
-        val unpinned = result.filter { !it.isPinned }
-        pinned + unpinned
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private data class FilterState(
-        val query: String,
-        val filter: FilterOption,
-        val sort: SortOption,
-        val category: String?,
-        val tag: String?
-    )
+    val favoriteLinks = linkRepository.getFavoriteLinks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch {
-            defaultView.collect { _viewMode.value = it }
-        }
-        viewModelScope.launch {
-            defaultSort.collect { _currentSort.value = it }
-        }
+        viewModelScope.launch { defaultView.collect { _viewMode.value = it } }
+        viewModelScope.launch { defaultSort.collect { _currentSort.value = it } }
     }
 
     fun setSearchQuery(query: String) {
-        _searchQuery.value = query
+        _searchQuery.value = query.take(200)
+    }
+
+    fun requestSearchFocus() {
+        _searchFocusRequest.value = System.nanoTime()
     }
 
     fun setSort(sort: SortOption) {
         _currentSort.value = sort
-        viewModelScope.launch {
-            preferencesRepository.setDefaultSort(sort)
-        }
+        viewModelScope.launch { preferencesRepository.setDefaultSort(sort) }
     }
 
     fun setFilter(filter: FilterOption) {
@@ -176,146 +168,191 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCategory(category: String?) {
         _selectedCategory.value = category
+        _selectedTag.value = null
         _currentFilter.value = FilterOption.ALL
     }
 
     fun setTag(tag: String?) {
         _selectedTag.value = tag
+        _selectedCategory.value = null
+        _currentFilter.value = FilterOption.ALL
     }
 
     fun setViewMode(mode: ViewMode) {
         _viewMode.value = mode
+        viewModelScope.launch { preferencesRepository.setDefaultView(mode) }
+    }
+
+    fun toggleViewMode() = setViewMode(
+        if (_viewMode.value == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID,
+    )
+
+    fun addLink(link: Link, onComplete: (SaveLinkResult) -> Unit = {}) {
         viewModelScope.launch {
-            preferencesRepository.setDefaultView(mode)
+            val result = linkRepository.saveLink(link)
+            onComplete(result)
+            emitSaveResult(result, created = true)
         }
     }
 
-    fun toggleViewMode() {
-        val newMode = if (_viewMode.value == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
-        setViewMode(newMode)
-    }
-
-    // Link operations
-    fun addLink(link: Link) {
+    fun updateLink(link: Link, onComplete: (SaveLinkResult) -> Unit = {}) {
         viewModelScope.launch {
-            linkRepository.insertLink(link)
-        }
-    }
-
-    fun updateLink(link: Link) {
-        viewModelScope.launch {
-            linkRepository.updateLink(link.copy(updatedAt = System.currentTimeMillis()))
+            val result = linkRepository.saveLink(link.copy(updatedAt = System.currentTimeMillis()))
+            onComplete(result)
+            emitSaveResult(result, created = false)
         }
     }
 
     fun deleteLink(link: Link) {
         viewModelScope.launch {
-            linkRepository.deleteLink(link)
+            val archived = linkRepository.archiveLink(link.id)
+            if (archived != null) _events.emit(UiEvent.LinkArchived(archived))
         }
+    }
+
+    fun restoreArchivedLink(link: Link) {
+        viewModelScope.launch {
+            linkRepository.restoreArchivedLink(link.id)
+            _events.emit(UiEvent.Message("Restored ${link.title}"))
+        }
+    }
+
+    fun permanentlyDelete(link: Link) {
+        viewModelScope.launch {
+            linkRepository.deleteLinkById(link.id)
+            _events.emit(UiEvent.Message("Deleted permanently"))
+        }
+    }
+
+    fun showMessage(message: String) {
+        _events.tryEmit(UiEvent.Message(message))
     }
 
     fun duplicateLink(link: Link) {
-        viewModelScope.launch {
-            val newLink = link.copy(
-                id = 0,
-                title = "${link.title} (Copy)",
-                createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-                openCount = 0,
-                lastOpenedAt = null,
-                isFavorite = false,
-                isPinned = false
-            )
-            linkRepository.insertLink(newLink)
-        }
+        _events.tryEmit(UiEvent.Message("Edit the existing link instead of creating a duplicate"))
     }
 
     fun toggleFavorite(link: Link) {
-        viewModelScope.launch {
-            linkRepository.updateFavorite(link.id, !link.isFavorite)
-        }
+        viewModelScope.launch { linkRepository.updateFavorite(link.id, !link.isFavorite) }
     }
 
     fun togglePinned(link: Link) {
-        viewModelScope.launch {
-            linkRepository.updatePinned(link.id, !link.isPinned)
-        }
+        viewModelScope.launch { linkRepository.updatePinned(link.id, !link.isPinned) }
     }
 
     fun openLink(link: Link) {
-        viewModelScope.launch {
-            linkRepository.incrementOpenCount(link.id)
-        }
+        viewModelScope.launch { linkRepository.incrementOpenCount(link.id) }
     }
 
-    // Category operations
+    suspend fun getLinkById(id: Long): Link? = linkRepository.getLinkById(id)
+    suspend fun getLastOpenedLink(): Link? = linkRepository.getLastOpenedLink()
+    suspend fun getRandomLink(): Link? = linkRepository.getRandomLink()
+
     fun addCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
         viewModelScope.launch {
-            val existing = linkRepository.getCategoryByName(name)
-            if (existing == null) {
-                linkRepository.insertCategory(CategoryEntity(name = name))
+            if (linkRepository.getCategoryByName(clean) == null) {
+                linkRepository.insertCategory(CategoryEntity(name = clean))
             }
         }
     }
 
     fun deleteCategory(id: Long) {
-        viewModelScope.launch {
-            linkRepository.deleteCategory(id)
-        }
+        viewModelScope.launch { linkRepository.deleteCategory(id) }
     }
 
-    // Tag operations
     fun addTag(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
         viewModelScope.launch {
-            val existing = linkRepository.getTagByName(name)
-            if (existing == null) {
-                linkRepository.insertTag(TagEntity(name = name))
+            if (linkRepository.getTagByName(clean) == null) {
+                linkRepository.insertTag(TagEntity(name = clean))
             }
         }
     }
 
     fun deleteTag(id: Long) {
-        viewModelScope.launch {
-            linkRepository.deleteTag(id)
-        }
+        viewModelScope.launch { linkRepository.deleteTag(id) }
     }
 
-    // Quick actions
-    suspend fun getLastOpenedLink(): Link? = linkRepository.getLastOpenedLink()
-    suspend fun getRandomLink(): Link? = linkRepository.getRandomLink()
-
-    // Settings
     fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setDynamicColor(enabled)
-        }
+        viewModelScope.launch { preferencesRepository.setDynamicColor(enabled) }
     }
 
     fun setDarkMode(mode: String) {
-        viewModelScope.launch {
-            preferencesRepository.setDarkMode(mode)
-        }
+        if (mode !in setOf("system", "light", "dark")) return
+        viewModelScope.launch { preferencesRepository.setDarkMode(mode) }
     }
 
-    // Import
+    fun setReducedMotion(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setReducedMotion(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setHapticsEnabled(enabled) }
+    }
+
+    fun setFetchMetadata(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setFetchMetadata(enabled) }
+    }
+
+    fun createBackup(): BackupData = BackupData(
+        version = BackupCodec.CURRENT_VERSION,
+        exportDate = System.currentTimeMillis(),
+        appVersion = BuildConfig.VERSION_NAME,
+        links = everyLink.value.map(Link::toBackupLink),
+        categories = categories.value,
+        tags = allTags.value,
+    )
+
+    fun decodeBackup(raw: String): BackupDecodeResult = BackupCodec.decode(raw)
+
+    fun previewImport(data: BackupData): ImportPreview = BackupCodec.preview(
+        data = data,
+        existingCanonicalUrls = everyLink.value.map(Link::canonicalUrl).filter(String::isNotBlank).toSet(),
+    )
+
     fun importLinks(links: List<Link>, overwrite: Boolean) {
         viewModelScope.launch {
-            if (overwrite) {
-                linkRepository.getAllLinks().first().forEach {
-                    linkRepository.deleteLink(it)
-                }
+            val result = if (overwrite) {
+                linkRepository.replaceAllLinks(links)
+            } else {
+                linkRepository.mergeLinks(links)
             }
-            links.forEach { linkRepository.insertLink(it) }
+            val message = when (result) {
+                is ImportCommitResult.Applied -> if (result.duplicates > 0) {
+                    "Imported ${result.count}; skipped ${result.duplicates} duplicates"
+                } else {
+                    "Imported ${result.count} links"
+                }
+                ImportCommitResult.Rejected -> "Import rejected; your library was not changed"
+            }
+            _events.emit(UiEvent.Message(message))
         }
     }
 
-    // Export: get ALL links (not filtered)
-    fun getAllLinksForExport(): List<Link> {
-        return allLinks.value
+    fun getAllLinksForExport(): List<Link> = everyLink.value
+
+    private suspend fun emitSaveResult(result: SaveLinkResult, created: Boolean) {
+        val message = when (result) {
+            is SaveLinkResult.Created -> if (created) "Link saved" else "Link updated"
+            is SaveLinkResult.Updated -> "Link updated"
+            is SaveLinkResult.Duplicate -> "This link is already saved"
+            is SaveLinkResult.Invalid -> "Enter a valid http or https address"
+        }
+        _events.emit(UiEvent.Message(message))
     }
+
+    private data class FilterState(
+        val filter: FilterOption,
+        val sort: SortOption,
+        val category: String?,
+        val tag: String?,
+    )
 }
 
 data class LinkBoxUiState(
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
 )

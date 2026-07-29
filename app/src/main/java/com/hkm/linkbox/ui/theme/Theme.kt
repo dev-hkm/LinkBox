@@ -5,12 +5,14 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.hkm.linkbox.ui.foundation.LinkBoxMotion
+import com.hkm.linkbox.ui.foundation.LocalLinkBoxMotion
 
 // ═══════════════════════════════════════════════════════
 //  LinkBox Premium Color System — Dark-first
@@ -90,6 +92,7 @@ private val LightColorScheme = lightColorScheme(
 fun LinkBoxTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -108,16 +111,16 @@ fun LinkBoxTheme(
             window?.let {
                 WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !darkTheme
                 WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !darkTheme
-                window.statusBarColor = Color.Transparent.toArgb()
-                window.navigationBarColor = Color.Transparent.toArgb()
             }
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = LinkBoxShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalLinkBoxMotion provides LinkBoxMotion(reducedMotion)) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = LinkBoxShapes,
+            content = content,
+        )
+    }
 }

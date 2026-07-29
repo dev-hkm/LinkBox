@@ -4,6 +4,7 @@ import androidx.room.Room
 import com.google.common.truth.Truth.assertThat
 import com.hkm.linkbox.data.database.LinkBoxDatabase
 import com.hkm.linkbox.data.model.Link
+import com.hkm.linkbox.domain.url.UrlNormalizer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -88,6 +89,24 @@ class LinkRepositoryTest {
             listOf(
                 Link(title = "Valid", url = "https://example.com/new"),
                 Link(title = "Unsafe", url = "javascript:alert(1)"),
+            ),
+        )
+
+        assertThat(result).isEqualTo(ImportCommitResult.Rejected)
+        assertThat(repository.getAllLinks().first().map { it.title }).containsExactly("Keep")
+    }
+
+    @Test
+    fun oversizedReplacementFieldsCannotEraseTheExistingLibrary() = runTest {
+        repository.saveLink(Link(title = "Keep", url = "https://example.com/keep"))
+
+        val result = repository.replaceAllLinks(
+            listOf(
+                Link(
+                    title = "Oversized",
+                    url = "https://example.com/oversized",
+                    category = "x".repeat(UrlNormalizer.MAX_CATEGORY_LENGTH + 1),
+                ),
             ),
         )
 

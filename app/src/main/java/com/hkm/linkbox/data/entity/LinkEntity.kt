@@ -30,7 +30,7 @@ data class LinkEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     val openCount: Int = 0,
     val lastOpenedAt: Long? = null,
-    val colorLabel: String = "Default",
+    val colorLabel: String = "DEFAULT",
     val iconUrl: String = "",
     val faviconUrl: String = "",
     val thumbnailUrl: String = "",

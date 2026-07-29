@@ -78,6 +78,31 @@ class LinkDaoTest {
         assertThat(results.map { it.title }).containsExactly("Compose performance guide")
     }
 
+    @Test
+    fun statisticsCountOnlyTheActiveLibrary() = runTest {
+        val dao = database.linkDao()
+        dao.insertLink(
+            link(title = "Active", canonicalUrl = "https://active.test").copy(
+                category = "Work",
+                isFavorite = true,
+                isPinned = true,
+            ),
+        )
+        val archivedId = dao.insertLink(
+            link(title = "Archived", canonicalUrl = "https://archived.test").copy(
+                category = "Hidden",
+                isFavorite = true,
+                isPinned = true,
+            ),
+        )
+        dao.updateArchived(archivedId, true)
+
+        assertThat(dao.getTotalLinkCount().first()).isEqualTo(1)
+        assertThat(dao.getFavoriteCount().first()).isEqualTo(1)
+        assertThat(dao.getPinnedCount().first()).isEqualTo(1)
+        assertThat(dao.getCategoryCount().first()).isEqualTo(1)
+    }
+
     private fun link(
         title: String,
         canonicalUrl: String,

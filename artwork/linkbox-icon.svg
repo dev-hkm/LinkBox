@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-labelledby="title description">
+  <title id="title">LinkBox app icon</title>
+  <desc id="description">Two connected chain loops inside a rounded box.</desc>
+  <defs>
+    <linearGradient id="background" x1="12" y1="8" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B2B5B"/>
+      <stop offset="0.55" stop-color="#174A96"/>
+      <stop offset="1" stop-color="#087F8C"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#background)"/>
+  <circle cx="78" cy="30" r="42" fill="#3FFFFF" opacity="0.08"/>
+  <circle cx="25" cy="76" r="39" fill="#00E5CC" opacity="0.065"/>
+  <rect x="25" y="29" width="58" height="54" rx="14" fill="none" stroke="#FFFFFF" stroke-width="8"/>
+  <path d="M51 63H45C39.48 63 35 58.52 35 53C35 47.48 39.48 43 45 43H53C58.52 43 63 47.48 63 53" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"/>
+  <path d="M57 43H63C68.52 43 73 47.48 73 53C73 58.52 68.52 63 63 63H55C49.48 63 45 58.52 45 53" fill="none" stroke="#69E6D7" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"/>
+</svg>

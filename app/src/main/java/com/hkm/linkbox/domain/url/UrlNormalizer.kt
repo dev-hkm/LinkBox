@@ -29,6 +29,8 @@ object UrlNormalizer {
     const val MAX_DESCRIPTION_LENGTH = 2_000
     const val MAX_NOTES_LENGTH = 10_000
     const val MAX_TAG_LENGTH = 64
+    const val MAX_CATEGORY_LENGTH = 80
+    const val MAX_TAGS_PER_LINK = 64
 
     private val schemePattern = Regex("^([A-Za-z][A-Za-z0-9+.-]*):")
 
@@ -55,6 +57,9 @@ object UrlNormalizer {
             ?: return UrlValidation.Invalid(UrlError.UnsupportedScheme)
         if (scheme != "http" && scheme != "https") {
             return UrlValidation.Invalid(UrlError.UnsupportedScheme)
+        }
+        if (parsed.rawUserInfo != null) {
+            return UrlValidation.Invalid(UrlError.Malformed)
         }
 
         val parsedHost = parsed.host?.takeIf { it.isNotBlank() }

@@ -19,7 +19,7 @@ data class Link(
     val updatedAt: Long = System.currentTimeMillis(),
     val openCount: Int = 0,
     val lastOpenedAt: Long? = null,
-    val colorLabel: String = "Default",
+    val colorLabel: String = ColorLabel.DEFAULT.name,
     val iconUrl: String = "",
     val faviconUrl: String = "",
     val thumbnailUrl: String = "",
@@ -116,5 +116,12 @@ enum class ColorLabel(val displayName: String, val colorHex: Long) {
     ORANGE("Orange", 0xFFFB8C00),
     TEAL("Teal", 0xFF00897B),
     PINK("Pink", 0xFFD81B60),
-    MATERIAL_YOU("Material You", -1L)
+    MATERIAL_YOU("Material You", -1L);
+
+    companion object {
+        fun fromStored(value: String): ColorLabel = entries.firstOrNull { label ->
+            label.name.equals(value.trim(), ignoreCase = true) ||
+                label.displayName.equals(value.trim(), ignoreCase = true)
+        } ?: DEFAULT
+    }
 }

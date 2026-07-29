@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LinkBox</string>
+    <string name="shortcut_add_short">Add link</string>
+    <string name="shortcut_add_long">Save a new link</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search saved links</string>
+    <string name="shortcut_favorites_short">Favorites</string>
+    <string name="shortcut_favorites_long">Open favorite links</string>
+    <string name="shortcut_recent_short">Recent</string>
+    <string name="shortcut_recent_long">Recently opened links</string>
 </resources>

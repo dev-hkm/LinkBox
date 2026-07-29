@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.hkm.linkbox.data.model.BackupData
 import com.hkm.linkbox.data.model.BackupLink
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 class BackupCodecTest {
     @Test
@@ -52,6 +53,28 @@ class BackupCodecTest {
     }
 
     @Test
+    fun inputStreamDecodeUsesTheSameValidationWithoutLoadingPastTheLimit() {
+        val valid = BackupData(
+            version = BackupCodec.CURRENT_VERSION,
+            exportDate = 42,
+            links = listOf(backupLink("Stream", "https://example.com/stream")),
+        )
+
+        val decoded = BackupCodec.decode(
+            ByteArrayInputStream(BackupCodec.encode(valid).toByteArray(Charsets.UTF_8)),
+        )
+        val oversized = BackupCodec.decode(
+            ByteArrayInputStream(
+                ByteArray(BackupCodec.MAX_BACKUP_CHARS + 1) { 'x'.code.toByte() },
+            ),
+        )
+
+        assertThat(decoded).isEqualTo(BackupDecodeResult.Success(valid))
+        assertThat(oversized)
+            .isEqualTo(BackupDecodeResult.Failure(BackupError.TooLarge))
+    }
+
+    @Test
     fun previewSeparatesValidDuplicateAndRejectedRecords() {
         val data = BackupData(
             version = BackupCodec.CURRENT_VERSION,
@@ -73,6 +96,48 @@ class BackupCodecTest {
         assertThat(preview.duplicates.map { it.title })
             .containsExactly("Duplicate", "Duplicate inside file")
         assertThat(preview.rejected.map { it.title }).containsExactly("Broken")
+    }
+
+    @Test
+    fun previewRejectsOversizedOrganizationFields() {
+        val data = BackupData(
+            version = BackupCodec.CURRENT_VERSION,
+            links = listOf(
+                backupLink("Huge category", "https://example.com/category").copy(
+                    category = "x".repeat(81),
+                ),
+                backupLink("Too many tags", "https://example.com/tags").copy(
+                    tags = List(65) { "tag-$it" },
+                ),
+            ),
+        )
+
+        val preview = BackupCodec.preview(data, emptySet())
+
+        assertThat(preview.valid).isEmpty()
+        assertThat(preview.rejected.map { it.title })
+            .containsExactly("Huge category", "Too many tags")
+    }
+
+    @Test
+    fun previewClearsUnsafeArtworkWithoutDiscardingTheSavedLink() {
+        val data = BackupData(
+            version = BackupCodec.CURRENT_VERSION,
+            links = listOf(
+                backupLink("Safe link", "https://example.com/article").copy(
+                    faviconUrl = "javascript:alert(1)",
+                    thumbnailUrl = "http://127.0.0.1/private.png",
+                    colorLabel = "Blue",
+                ),
+            ),
+        )
+
+        val preview = BackupCodec.preview(data, emptySet())
+
+        assertThat(preview.valid).hasSize(1)
+        assertThat(preview.valid.single().faviconUrl).isEmpty()
+        assertThat(preview.valid.single().thumbnailUrl).isEmpty()
+        assertThat(preview.valid.single().colorLabel).isEqualTo("BLUE")
     }
 
     private fun backupLink(title: String, url: String) = BackupLink(

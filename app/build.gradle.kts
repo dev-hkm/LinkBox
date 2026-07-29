@@ -12,7 +12,7 @@ android {
     defaultConfig {
         applicationId = "com.hkm.linkbox"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 2
         versionName = "2.0.0"
 
@@ -58,6 +58,17 @@ android {
             "/META-INF/LGPL2.1",
         )
     }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        // Updates are reviewed and tested deliberately; Dependabot tracks them separately.
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "NewerVersionAvailable",
+        )
+    }
 }
 
 dependencies {
@@ -89,6 +100,9 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.junit)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
