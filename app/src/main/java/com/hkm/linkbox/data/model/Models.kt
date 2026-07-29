@@ -1,16 +1,20 @@
 package com.hkm.linkbox.data.model
 
 import com.hkm.linkbox.data.entity.LinkEntity
+import com.hkm.linkbox.domain.url.UrlNormalizer
+import com.hkm.linkbox.domain.url.UrlValidation
 
 data class Link(
     val id: Long = 0,
     val title: String,
     val description: String = "",
     val url: String,
+    val canonicalUrl: String = "",
     val category: String = "Other",
     val tags: List<String> = emptyList(),
     val isFavorite: Boolean = false,
     val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val openCount: Int = 0,
@@ -21,15 +25,22 @@ data class Link(
     val thumbnailUrl: String = "",
     val notes: String = ""
 ) {
-    fun toEntity() = LinkEntity(
+    fun toEntity(): LinkEntity {
+        val canonical = when (val normalized = UrlNormalizer.normalize(url)) {
+            is UrlValidation.Valid -> normalized.canonicalUrl
+            is UrlValidation.Invalid -> canonicalUrl.ifBlank { url.trim() }
+        }
+        return LinkEntity(
         id = id,
         title = title,
         description = description,
         url = url,
+        canonicalUrl = canonicalUrl.ifBlank { canonical },
         category = category,
         tags = tags.joinToString(","),
         isFavorite = isFavorite,
         isPinned = isPinned,
+        isArchived = isArchived,
         createdAt = createdAt,
         updatedAt = updatedAt,
         openCount = openCount,
@@ -38,8 +49,9 @@ data class Link(
         iconUrl = iconUrl,
         faviconUrl = faviconUrl,
         thumbnailUrl = thumbnailUrl,
-        notes = notes
-    )
+        notes = notes,
+        )
+    }
 
     companion object {
         fun fromEntity(entity: LinkEntity) = Link(
@@ -47,10 +59,12 @@ data class Link(
             title = entity.title,
             description = entity.description,
             url = entity.url,
+            canonicalUrl = entity.canonicalUrl,
             category = entity.category,
             tags = entity.tags.split(",").filter { it.isNotBlank() },
             isFavorite = entity.isFavorite,
             isPinned = entity.isPinned,
+            isArchived = entity.isArchived,
             createdAt = entity.createdAt,
             updatedAt = entity.updatedAt,
             openCount = entity.openCount,

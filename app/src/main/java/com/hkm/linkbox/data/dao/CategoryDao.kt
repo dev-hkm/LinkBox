@@ -12,10 +12,10 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun getCategoryById(id: Long): CategoryEntity?
 
-    @Query("SELECT * FROM categories WHERE name = :name")
-    suspend fun getCategoryByName(name: String): CategoryEntity?
+    @Query("SELECT * FROM categories WHERE normalizedName = :normalizedName LIMIT 1")
+    suspend fun getCategoryByName(normalizedName: String): CategoryEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCategory(category: CategoryEntity): Long
 
     @Update

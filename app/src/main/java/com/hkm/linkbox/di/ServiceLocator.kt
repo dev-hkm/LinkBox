@@ -24,11 +24,7 @@ object ServiceLocator {
     fun provideLinkRepository(context: Context): LinkRepository {
         return linkRepository ?: synchronized(this) {
             val db = provideDatabase(context)
-            linkRepository ?: LinkRepository(
-                db.linkDao(),
-                db.categoryDao(),
-                db.tagDao()
-            ).also { linkRepository = it }
+            linkRepository ?: LinkRepository(db).also { linkRepository = it }
         }
     }
 

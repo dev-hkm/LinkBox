@@ -2,42 +2,62 @@ package com.hkm.linkbox.data.dao
 
 import androidx.room.*
 import com.hkm.linkbox.data.entity.LinkEntity
+import com.hkm.linkbox.data.entity.LinkWithTags
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LinkDao {
-    @Query("SELECT * FROM links ORDER BY isPinned DESC, updatedAt DESC")
-    fun getAllLinks(): Flow<List<LinkEntity>>
+    @Transaction
+    @Query("SELECT * FROM links WHERE isArchived = 0 ORDER BY isPinned DESC, updatedAt DESC")
+    fun getAllLinks(): Flow<List<LinkWithTags>>
+
+    @Transaction
+    @Query("SELECT * FROM links WHERE isArchived = 1 ORDER BY updatedAt DESC")
+    fun getArchivedLinks(): Flow<List<LinkWithTags>>
 
     @Query("SELECT * FROM links WHERE id = :id")
     suspend fun getLinkById(id: Long): LinkEntity?
 
-    @Query("SELECT * FROM links WHERE isFavorite = 1 ORDER BY isPinned DESC, updatedAt DESC")
-    fun getFavoriteLinks(): Flow<List<LinkEntity>>
+    @Transaction
+    @Query("SELECT * FROM links WHERE id = :id")
+    suspend fun getLinkWithTagsById(id: Long): LinkWithTags?
 
-    @Query("SELECT * FROM links WHERE isPinned = 1 ORDER BY updatedAt DESC")
-    fun getPinnedLinks(): Flow<List<LinkEntity>>
+    @Query("SELECT * FROM links WHERE canonicalUrl = :canonicalUrl LIMIT 1")
+    suspend fun getLinkByCanonicalUrl(canonicalUrl: String): LinkEntity?
 
-    @Query("SELECT * FROM links WHERE category = :category ORDER BY isPinned DESC, updatedAt DESC")
-    fun getLinksByCategory(category: String): Flow<List<LinkEntity>>
+    @Transaction
+    @Query("SELECT * FROM links WHERE canonicalUrl = :canonicalUrl LIMIT 1")
+    suspend fun getLinkWithTagsByCanonicalUrl(canonicalUrl: String): LinkWithTags?
 
-    @Query("SELECT * FROM links ORDER BY lastOpenedAt DESC LIMIT :limit")
-    fun getRecentlyOpenedLinks(limit: Int = 10): Flow<List<LinkEntity>>
+    @Transaction
+    @Query("SELECT * FROM links WHERE isFavorite = 1 AND isArchived = 0 ORDER BY isPinned DESC, updatedAt DESC")
+    fun getFavoriteLinks(): Flow<List<LinkWithTags>>
 
-    @Query("SELECT * FROM links ORDER BY openCount DESC LIMIT :limit")
-    fun getMostOpenedLinks(limit: Int = 10): Flow<List<LinkEntity>>
+    @Transaction
+    @Query("SELECT * FROM links WHERE isPinned = 1 AND isArchived = 0 ORDER BY updatedAt DESC")
+    fun getPinnedLinks(): Flow<List<LinkWithTags>>
 
+    @Transaction
+    @Query("SELECT * FROM links WHERE category = :category AND isArchived = 0 ORDER BY isPinned DESC, updatedAt DESC")
+    fun getLinksByCategory(category: String): Flow<List<LinkWithTags>>
+
+    @Transaction
+    @Query("SELECT * FROM links WHERE isArchived = 0 ORDER BY lastOpenedAt DESC LIMIT :limit")
+    fun getRecentlyOpenedLinks(limit: Int = 10): Flow<List<LinkWithTags>>
+
+    @Transaction
+    @Query("SELECT * FROM links WHERE isArchived = 0 ORDER BY openCount DESC LIMIT :limit")
+    fun getMostOpenedLinks(limit: Int = 10): Flow<List<LinkWithTags>>
+
+    @Transaction
     @Query("""
-        SELECT * FROM links
-        WHERE title LIKE '%' || :query || '%'
-        OR description LIKE '%' || :query || '%'
-        OR url LIKE '%' || :query || '%'
-        OR category LIKE '%' || :query || '%'
-        OR tags LIKE '%' || :query || '%'
-        OR notes LIKE '%' || :query || '%'
+        SELECT links.* FROM links
+        JOIN links_fts ON links.id = links_fts.rowid
+        WHERE links_fts MATCH :query
+        AND links.isArchived = 0
         ORDER BY isPinned DESC, updatedAt DESC
     """)
-    fun searchLinks(query: String): Flow<List<LinkEntity>>
+    fun searchLinks(query: String): Flow<List<LinkWithTags>>
 
     @Query("SELECT * FROM links ORDER BY createdAt DESC LIMIT 1")
     suspend fun getLastCreatedLink(): LinkEntity?
@@ -60,8 +80,11 @@ interface LinkDao {
     @Query("SELECT DISTINCT category FROM links")
     fun getAllCategories(): Flow<List<String>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertLink(link: LinkEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLinks(links: List<LinkEntity>): List<Long>
 
     @Update
     suspend fun updateLink(link: LinkEntity)
@@ -80,6 +103,16 @@ interface LinkDao {
 
     @Query("UPDATE links SET isPinned = :isPinned, updatedAt = :timestamp WHERE id = :id")
     suspend fun updatePinned(id: Long, isPinned: Boolean, timestamp: Long = System.currentTimeMillis())
+
+    @Query("UPDATE links SET isArchived = :isArchived, updatedAt = :timestamp WHERE id = :id")
+    suspend fun updateArchived(
+        id: Long,
+        isArchived: Boolean,
+        timestamp: Long = System.currentTimeMillis(),
+    )
+
+    @Query("DELETE FROM links")
+    suspend fun deleteAllLinks()
 
     @Query("SELECT * FROM links ORDER BY RANDOM() LIMIT 1")
     suspend fun getRandomLink(): LinkEntity?
