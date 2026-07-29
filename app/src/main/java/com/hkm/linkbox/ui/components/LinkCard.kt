@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.hkm.linkbox.data.model.Link
 import com.hkm.linkbox.data.model.ViewMode
 import com.hkm.linkbox.util.toRelativeTime

@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Empty Activity"
+rootProject.name = "LinkBox"
 include(":app")
