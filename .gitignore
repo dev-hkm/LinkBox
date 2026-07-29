@@ -17,6 +17,7 @@ local.properties
 /.idea/
 /local.properties
 /hs_err_pid*.log
+/replay_pid*.log
 /build/
 /keystore.properties
 /linkbox-release.jks
