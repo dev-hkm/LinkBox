@@ -1,9 +1,10 @@
 package com.hkm.linkbox.ui
 
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -46,8 +47,10 @@ import androidx.navigation.toRoute
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hkm.linkbox.EntryEnvelope
 import com.hkm.linkbox.data.model.FilterOption
+import com.hkm.linkbox.data.model.Link
 import com.hkm.linkbox.data.repository.SaveLinkResult
 import com.hkm.linkbox.ui.foundation.LinkBoxWidthClass
+import com.hkm.linkbox.ui.foundation.LinkBoxMotion
 import com.hkm.linkbox.ui.foundation.LocalLinkBoxMotion
 import com.hkm.linkbox.ui.foundation.rememberLinkBoxHaptics
 import com.hkm.linkbox.ui.foundation.widthClass
@@ -76,6 +79,29 @@ data class AddLinkRoute(val url: String? = null)
 
 @Serializable
 data class EditLinkRoute(val linkId: Long)
+
+internal enum class RouteMotionRole {
+    TOP_LEVEL,
+    TASK,
+}
+
+internal fun routeMotionRole(route: Any): RouteMotionRole = when (route) {
+    LibraryRoute,
+    FavoritesRoute,
+    StatisticsRoute,
+    SettingsRoute,
+    -> RouteMotionRole.TOP_LEVEL
+    is AddLinkRoute,
+    is EditLinkRoute,
+    -> RouteMotionRole.TASK
+    else -> RouteMotionRole.TOP_LEVEL
+}
+
+private sealed interface EditLinkLoadState {
+    data object Loading : EditLinkLoadState
+    data object Missing : EditLinkLoadState
+    data class Ready(val link: Link) : EditLinkLoadState
+}
 
 private data class TopLevelDestination(
     val label: String,
@@ -206,25 +232,16 @@ private fun LinkBoxNavHost(
     NavHost(
         navController = navController,
         startDestination = LibraryRoute,
-        modifier = modifier.fillMaxSize(),
-        enterTransition = {
-            slideInHorizontally(motion.standard()) { it / 8 } +
-                scaleIn(motion.standard(), initialScale = 0.985f)
-        },
-        exitTransition = {
-            slideOutHorizontally(motion.quick()) { -it / 12 } +
-                scaleOut(motion.quick(), targetScale = 0.99f)
-        },
-        popEnterTransition = {
-            slideInHorizontally(motion.standard()) { -it / 8 } +
-                scaleIn(motion.standard(), initialScale = 0.985f)
-        },
-        popExitTransition = {
-            slideOutHorizontally(motion.quick()) { it / 12 } +
-                scaleOut(motion.quick(), targetScale = 0.99f)
-        },
+        modifier = modifier
+            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+            .fillMaxSize(),
     ) {
-        composable<LibraryRoute> {
+        composable<LibraryRoute>(
+            enterTransition = { routeEnter(LibraryRoute, motion) },
+            exitTransition = { routeExit(LibraryRoute) },
+            popEnterTransition = { routePopEnter(LibraryRoute) },
+            popExitTransition = { routePopExit(LibraryRoute, motion) },
+        ) {
             HomeScreen(
                 viewModel = viewModel,
                 favoritesOnly = false,
@@ -232,7 +249,12 @@ private fun LinkBoxNavHost(
                 onEditLink = { navController.navigate(EditLinkRoute(it.id)) },
             )
         }
-        composable<FavoritesRoute> {
+        composable<FavoritesRoute>(
+            enterTransition = { routeEnter(FavoritesRoute, motion) },
+            exitTransition = { routeExit(FavoritesRoute) },
+            popEnterTransition = { routePopEnter(FavoritesRoute) },
+            popExitTransition = { routePopExit(FavoritesRoute, motion) },
+        ) {
             HomeScreen(
                 viewModel = viewModel,
                 favoritesOnly = true,
@@ -240,7 +262,12 @@ private fun LinkBoxNavHost(
                 onEditLink = { navController.navigate(EditLinkRoute(it.id)) },
             )
         }
-        composable<StatisticsRoute> {
+        composable<StatisticsRoute>(
+            enterTransition = { routeEnter(StatisticsRoute, motion) },
+            exitTransition = { routeExit(StatisticsRoute) },
+            popEnterTransition = { routePopEnter(StatisticsRoute) },
+            popExitTransition = { routePopExit(StatisticsRoute, motion) },
+        ) {
             StatisticsScreen(
                 viewModel = viewModel,
                 onTagSelected = { tag ->
@@ -250,10 +277,20 @@ private fun LinkBoxNavHost(
                 },
             )
         }
-        composable<SettingsRoute> {
+        composable<SettingsRoute>(
+            enterTransition = { routeEnter(SettingsRoute, motion) },
+            exitTransition = { routeExit(SettingsRoute) },
+            popEnterTransition = { routePopEnter(SettingsRoute) },
+            popExitTransition = { routePopExit(SettingsRoute, motion) },
+        ) {
             SettingsScreen(viewModel = viewModel)
         }
-        composable<AddLinkRoute> { entry ->
+        composable<AddLinkRoute>(
+            enterTransition = { routeEnter(AddLinkRoute(), motion) },
+            exitTransition = { routeExit(AddLinkRoute()) },
+            popEnterTransition = { routePopEnter(AddLinkRoute()) },
+            popExitTransition = { routePopExit(AddLinkRoute(), motion) },
+        ) { entry ->
             val route = entry.toRoute<AddLinkRoute>()
             AddLinkScreen(
                 initialUrl = route.url.orEmpty(),
@@ -264,8 +301,10 @@ private fun LinkBoxNavHost(
                             is SaveLinkResult.Created,
                             is SaveLinkResult.Updated -> navController.popBackStack()
                             is SaveLinkResult.Duplicate -> {
-                                navController.popBackStack()
-                                navController.navigate(EditLinkRoute(result.existing.id))
+                                navController.navigate(EditLinkRoute(result.existing.id)) {
+                                    popUpTo<AddLinkRoute> { inclusive = true }
+                                    launchSingleTop = true
+                                }
                             }
                             is SaveLinkResult.Invalid -> Unit
                         }
@@ -276,35 +315,73 @@ private fun LinkBoxNavHost(
                 hapticsEnabled = hapticsEnabled,
             )
         }
-        composable<EditLinkRoute> { entry ->
+        composable<EditLinkRoute>(
+            enterTransition = { routeEnter(EditLinkRoute(0), motion) },
+            exitTransition = { routeExit(EditLinkRoute(0)) },
+            popEnterTransition = { routePopEnter(EditLinkRoute(0)) },
+            popExitTransition = { routePopExit(EditLinkRoute(0), motion) },
+        ) { entry ->
             val route = entry.toRoute<EditLinkRoute>()
-            val link by produceState<com.hkm.linkbox.data.model.Link?>(
-                initialValue = null,
+            val loadState by produceState<EditLinkLoadState>(
+                initialValue = EditLinkLoadState.Loading,
                 key1 = route.linkId,
             ) {
                 value = viewModel.getLinkById(route.linkId)
+                    ?.let(EditLinkLoadState::Ready)
+                    ?: EditLinkLoadState.Missing
             }
-            link?.let { current ->
-                EditLinkScreen(
-                    link = current,
-                    onNavigateBack = navController::popBackStack,
-                    onSave = { updated ->
-                        viewModel.updateLink(updated) { result ->
-                            if (result is SaveLinkResult.Updated) navController.popBackStack()
-                        }
-                    },
-                    onDelete = {
-                        viewModel.deleteLink(current)
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+            ) {
+                when (val state = loadState) {
+                    EditLinkLoadState.Loading -> Unit
+                    EditLinkLoadState.Missing -> LaunchedEffect(route.linkId) {
                         navController.popBackStack()
-                    },
-                    categories = categories,
-                    fetchMetadata = fetchMetadata,
-                    hapticsEnabled = hapticsEnabled,
-                )
+                    }
+                    is EditLinkLoadState.Ready -> EditLinkScreen(
+                        link = state.link,
+                        onNavigateBack = navController::popBackStack,
+                        onSave = { updated ->
+                            viewModel.updateLink(updated) { result ->
+                                if (result is SaveLinkResult.Updated) navController.popBackStack()
+                            }
+                        },
+                        onDelete = {
+                            viewModel.deleteLink(state.link)
+                            navController.popBackStack()
+                        },
+                        categories = categories,
+                        fetchMetadata = fetchMetadata,
+                        hapticsEnabled = hapticsEnabled,
+                    )
+                }
             }
         }
     }
 }
+
+private fun routeEnter(route: Any, motion: LinkBoxMotion): EnterTransition =
+    if (routeMotionRole(route) == RouteMotionRole.TASK) {
+        slideInHorizontally(motion.routeSpec()) { fullWidth ->
+            motion.forwardOffset(fullWidth)
+        }
+    } else {
+        EnterTransition.None
+    }
+
+private fun routeExit(route: Any): ExitTransition = ExitTransition.None
+
+private fun routePopEnter(route: Any): EnterTransition = EnterTransition.None
+
+private fun routePopExit(route: Any, motion: LinkBoxMotion): ExitTransition =
+    if (routeMotionRole(route) == RouteMotionRole.TASK) {
+        slideOutHorizontally(motion.routeSpec()) { fullWidth ->
+            motion.forwardOffset(fullWidth)
+        }
+    } else {
+        ExitTransition.None
+    }
 
 private fun navigateTopLevel(navController: NavHostController, route: Any) {
     when (route) {
