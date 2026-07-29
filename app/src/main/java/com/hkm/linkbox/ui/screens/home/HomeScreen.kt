@@ -92,6 +92,7 @@ import com.hkm.linkbox.data.model.ViewMode
 import com.hkm.linkbox.ui.MainViewModel
 import com.hkm.linkbox.ui.components.EmptyState
 import com.hkm.linkbox.ui.components.LinkCard
+import com.hkm.linkbox.ui.foundation.LocalLinkBoxMotion
 import com.hkm.linkbox.ui.foundation.rememberLinkBoxHaptics
 import kotlinx.coroutines.launch
 
@@ -130,6 +131,7 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptics = rememberLinkBoxHaptics(hapticsEnabled)
+    val motion = LocalLinkBoxMotion.current
     var actionLink by remember { mutableStateOf<Link?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
 
@@ -346,7 +348,17 @@ fun HomeScreen(
                                 haptics.warning()
                                 actionLink = link
                             },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = motion.placementSpec().takeIf {
+                                    links.size <= MAX_ANIMATED_LIBRARY_ITEMS &&
+                                        query.isBlank() &&
+                                        filter == FilterOption.ALL &&
+                                        selectedCategory == null &&
+                                        selectedTag == null
+                                },
+                                fadeOutSpec = null,
+                            ),
                         )
                     }
                 }
@@ -427,6 +439,8 @@ fun HomeScreen(
         }
     }
 }
+
+private const val MAX_ANIMATED_LIBRARY_ITEMS = 16
 
 @Composable
 private fun LinkActionRow(

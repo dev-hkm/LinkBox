@@ -83,6 +83,12 @@ class LinkCardLayoutTest {
         composeRule.onNodeWithContentDescription("Favorite").assertIsDisplayed()
     }
 
+    @Test
+    fun cardPressUsesMaterialRippleInsteadOfAContentTransform() {
+        assertThat(linkCardPressFeedback())
+            .isEqualTo(LinkCardPressFeedback.MATERIAL_RIPPLE)
+    }
+
     private val sampleLink = Link(
         id = 7,
         title = "A long production link title that must remain readable",

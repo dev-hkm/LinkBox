@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.IntOffset
 data class LinkBoxMotion(
     val reduced: Boolean,
 ) {
-    val quickMillis: Int get() = if (reduced) 0 else 90
     val routeMillis: Int get() = if (reduced) 0 else 180
     val itemMillis: Int get() = if (reduced) 0 else 160
 
@@ -19,19 +18,11 @@ data class LinkBoxMotion(
 
     fun backOffset(fullWidth: Int): Int = -forwardOffset(fullWidth)
 
-    fun <T> quick(): FiniteAnimationSpec<T> = if (reduced) {
-        snap()
-    } else {
-        tween(quickMillis, easing = LinearOutSlowInEasing)
-    }
-
     fun <T> routeSpec(): FiniteAnimationSpec<T> = if (reduced) {
         snap()
     } else {
         tween(routeMillis, easing = FastOutSlowInEasing)
     }
-
-    fun <T> standard(): FiniteAnimationSpec<T> = routeSpec()
 
     fun placementSpec(): FiniteAnimationSpec<IntOffset>? = if (reduced) {
         null
