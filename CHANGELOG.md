@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.1 — Unreleased
+
+### Motion
+
+- Top-level tabs now switch atomically instead of scaling and sliding whole screens.
+- Add and edit routes use one short, mirrored horizontal transition with an opaque
+  Material surface on every frame.
+- Duplicate-link redirection now replaces the editor in one navigation operation,
+  removing the intermediate library flash.
+- Link cards use bounded Material ripple feedback instead of scaling text and icons.
+- Library updates disable opacity animation and limit placement motion to small,
+  unfiltered result sets.
+- Reduced-motion mode now uses immediate transitions and disables item placement.
+
 ## 2.0.0 — 2026-07-29
 
 LinkBox 2.0 is a production rebuild of the original prototype.
